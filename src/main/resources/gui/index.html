@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YU Course Planner</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #667085; --line: #e3e6ec;
+  --accent: #1f5fbf; --accent-soft: #e6eefb; --good: #18794e; --good-soft: #e3f4ea;
+  --bad: #b42318; --bad-soft: #fdecea; --warn: #9a6700; --warn-soft: #fff4d6;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111418; --panel: #1a1f26; --text: #e6e9ef; --muted: #98a2b3; --line: #2b323c;
+    --accent: #6ea8fe; --accent-soft: #1d2b42; --good: #5fd39a; --good-soft: #15301f;
+    --bad: #ff8a80; --bad-soft: #3a1a18; --warn: #f5c451; --warn-soft: #3a2f12;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+header { position: sticky; top: 0; z-index: 10; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 20px; }
+.brand { font-weight: 700; font-size: 16px; margin-right: auto; }
+.brand small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+nav { display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; }
+nav button { border: 0; background: none; color: var(--muted); padding: 10px 14px; border-bottom: 2px solid transparent; cursor: pointer; font: inherit; white-space: nowrap; }
+nav button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+main { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 16px; margin-bottom: 16px; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+h3 { font-size: 14px; margin: 0 0 8px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+input, select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+input[type=checkbox] { width: auto; }
+.check { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
+button.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button.btn:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { button.primary { color: #0b1220; } }
+button.small { padding: 2px 8px; font-size: 12px; }
+button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.grid-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+tbody tr:hover { background: var(--accent-soft); }
+td.code { font-weight: 600; white-space: nowrap; }
+.link { color: var(--accent); cursor: pointer; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; background: var(--bg); border: 1px solid var(--line); margin: 1px 2px 1px 0; }
+.pill.good { background: var(--good-soft); color: var(--good); border-color: transparent; }
+.pill.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.pill.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.table-wrap { max-height: 65vh; overflow: auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+ul.tight { margin: 4px 0 0; padding-left: 18px; }
+ul.tight li { margin: 2px 0; }
+.toast { position: fixed; right: 20px; bottom: 20px; max-width: 420px; padding: 12px 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.18); white-space: pre-line; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; z-index: 50; }
+.toast.show { opacity: 1; transform: none; }
+.toast.bad { border-left: 4px solid var(--bad); }
+.toast.good { border-left: 4px solid var(--good); }
+.drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 30; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--panel); border-left: 1px solid var(--line); padding: 20px; overflow: auto; transform: translateX(100%); transition: .2s; z-index: 31; }
+.drawer.open { transform: none; }
+.drawer-bg.open { display: block; }
+dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 10px; margin: 12px 0; }
+dt { color: var(--muted); font-size: 12px; }
+dd { margin: 0; }
+/* weekly calendar */
+.week { display: grid; grid-template-columns: 48px repeat(var(--days), 1fr); position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.week .dayhead { text-align: center; font-weight: 600; font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); background: var(--bg); }
+.week .times { position: relative; border-right: 1px solid var(--line); }
+.week .col { position: relative; border-right: 1px solid var(--line); }
+.week .col:last-child { border-right: 0; }
+.week .hour { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
+.week .tlabel { position: absolute; right: 4px; font-size: 10px; color: var(--muted); transform: translateY(-50%); }
+.block { position: absolute; left: 3px; right: 3px; border-radius: 6px; padding: 3px 5px; font-size: 11px; line-height: 1.25; overflow: hidden; color: #10213d; border: 1px solid rgba(0,0,0,.08); cursor: pointer; }
+.block b { display: block; }
+.block.clash { outline: 2px solid var(--bad); }
+.dept-panel { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; }
+.dept-panel summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.dept-panel summary span { font-weight: 400; color: var(--muted); }
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px 12px; max-height: 260px; overflow: auto; }
+.switch { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; user-select: none; color: var(--text); }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch .track { position: relative; width: 30px; height: 17px; flex: none; border-radius: 999px; background: var(--line); transition: background .15s; }
+.switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.switch input:checked + .track { background: var(--accent); }
+.dept-panel.exclude .switch input:checked + .track { background: var(--bad); }
+.switch input:checked + .track::after { transform: translateX(13px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 12px; border: 0; background: var(--panel); color: var(--muted); padding: 4px 10px; cursor: pointer; }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.dept-panel.exclude .seg button.on { background: var(--bad-soft); color: var(--bad); }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+.stat { font-size: 22px; font-weight: 700; }
+.stats { display: flex; gap: 24px; flex-wrap: wrap; }
+.plan-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">YU Course Planner <small id="userLabel"></small></div>
+    <label>Semester
+      <div class="row"><select id="semester"></select>
+        <button class="btn small" id="refreshBtn" title="Re-download this semester from YU's registration system (seats, times, instructors, descriptions). Takes a few minutes.">↻ Refresh catalog</button></div>
+    </label>
+    <a class="link" id="refreshStatus" style="font-size:12px" hidden></a>
+    <label>Profile
+      <div class="row"><select id="profileSelect"></select>
+        <button class="btn small" id="loadProfile">Load</button>
+        <button class="btn small" id="newProfile">New</button></div>
+    </label>
+    <div><span class="pill" id="creditBadge">0 cr bookmarked</span></div>
+  </div>
+  <nav id="tabs">
+    <button data-tab="search" class="active">Search</button>
+    <button data-tab="week">My Week</button>
+    <button data-tab="progress">Progress</button>
+    <button data-tab="recommend">Recommendations</button>
+    <button data-tab="build">Build Schedule</button>
+    <button data-tab="profile">Profile</button>
+  </nav>
+</header>
+
+<main>
+  <!-- SEARCH -->
+  <section id="tab-search">
+    <div class="panel">
+      <form id="searchForm" class="grid-form">
+        <label>Course code <input name="code" placeholder="COM2546 or COM"></label>
+        <label>Title contains <input name="name" placeholder="algorithms"></label>
+        <label>Instructor <input name="teacher"></label>
+        <label>Campus <select name="campus" id="campusSelect"><option value="">Any</option></select></label>
+        <label>Attribute <input name="attribute" placeholder="HONR"></label>
+        <label>Credits <input name="credits" type="number" step="0.5" min="0"></label>
+        <label>CRN <input name="crn" inputmode="numeric"></label>
+        <label class="check"><input type="checkbox" name="open" value="true"> Open seats only</label>
+        <label class="check"><input type="checkbox" name="eligible" value="true"> Prereqs met</label>
+        <label class="check" title="Hide sections that meet at the same time as a bookmarked section"><input type="checkbox" name="noConflict" value="true"> No conflicts with bookmarks</label>
+        <div class="row"><button class="btn primary" type="submit">Search</button><button class="btn" type="reset">Clear</button></div>
+        <details class="dept-panel" id="deptDetails">
+          <summary>Departments: <span id="deptSummary">All</span></summary>
+          <div class="row" style="margin:10px 0">
+            <div class="seg" role="group" aria-label="Department filter mode">
+              <button type="button" class="on" data-dept-mode="include" title="Only show the selected departments">Only these</button>
+              <button type="button" data-dept-mode="exclude" title="Hide the selected departments">Hide these</button>
+            </div>
+            <button type="button" class="btn small" id="deptAll">Select all</button>
+            <button type="button" class="btn small" id="deptNone">Deselect all</button>
+            <input id="deptFilter" placeholder="Filter departments…" style="width:180px">
+            <span class="muted" id="deptHint"></span>
+          </div>
+          <div class="dept-grid" id="deptGrid"></div>
+        </details>
+      </form>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between"><h2 id="resultCount">Results</h2></div>
+      <div class="table-wrap" id="results"><div class="empty">Search for courses above. Leave every field blank to list everything.</div></div>
+    </div>
+  </section>
+
+  <!-- WEEK -->
+  <section id="tab-week" hidden>
+    <div class="panel">
+      <div class="plan-head"><h2>Bookmarked schedule</h2><span class="muted" id="weekSummary"></span></div>
+      <div id="warnings"></div>
+      <div id="weekCal"></div>
+      <div id="unscheduled" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div class="panel"><h2>Bookmarked sections</h2><div id="bookmarkTable"></div></div>
+    <div class="panel"><h2>Interested</h2><div id="interestedTable"></div></div>
+  </section>
+
+  <!-- PROGRESS -->
+  <section id="tab-progress" hidden>
+    <div id="progressOut"><div class="empty">Loading…</div></div>
+  </section>
+
+  <!-- RECOMMEND -->
+  <section id="tab-recommend" hidden>
+    <div class="panel"><div class="row"><button class="btn primary" id="runRecommend">Get recommendations</button>
+      <span class="muted">Up to five courses that advance unmet requirements and fit your bookmarks.</span></div></div>
+    <div id="recommendOut"></div>
+  </section>
+
+  <!-- BUILD -->
+  <section id="tab-build" hidden>
+    <div class="panel">
+      <div class="row">
+        <label>MYP early shiur day <select id="earlyDay"><option value="">None / not MYP</option><option value="T">Tuesday</option><option value="R">Thursday</option></select></label>
+        <label class="check"><input type="checkbox" id="withoutBookmarks"> Plan without my current bookmarks</label>
+        <button class="btn primary" id="runBuild">Build schedules</button>
+      </div>
+      <p class="muted" style="margin:8px 0 0">Bookmarks are kept as fixed courses. Plans aim for 12–17.5 credits at Wilf.</p>
+    </div>
+    <div id="buildOut"></div>
+  </section>
+
+  <!-- PROFILE -->
+  <section id="tab-profile" hidden>
+    <div class="panel">
+      <h2>Student</h2>
+      <form id="profileForm" class="grid-form">
+        <label>Name <input name="name"></label>
+        <label>Campus <select name="campus"><option value="wilf">Wilf</option><option value="beren">Beren</option><option value="wilf beren">Guest (both)</option></select></label>
+        <label>School <select name="school"><option value="yc">YC</option><option value="syms">Syms</option><option value="stern">Stern</option><option value="yc syms beren">Guest (all)</option></select></label>
+        <label>Jewish studies track <select name="jsTrack"><option value="undeclared">Undeclared</option><option>MYP</option><option>BMP</option><option>IBC</option><option>JSS</option></select></label>
+        <label class="check"><input type="checkbox" name="honors" value="true"> Honors</label>
+        <div class="row"><button class="btn" type="submit">Apply</button></div>
+      </form>
+      <div class="row" style="margin-top:12px">
+        <label>Save as <input id="saveName" placeholder="profile name"></label>
+        <button class="btn primary" id="saveProfile" style="align-self:end">Save to Users/</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Majors, minors &amp; concentrations</h2>
+      <div id="programList"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="programQuery" placeholder="Find a program, e.g. computer science" style="flex:1;min-width:220px">
+        <select id="programResults" style="flex:1;min-width:220px"></select>
+        <button class="btn" id="addProgram">Add</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="plan-head"><h2>Completed courses</h2><span class="muted" id="completedSummary"></span></div>
+      <form id="completedForm" class="grid-form" style="margin-bottom:12px">
+        <label>Course code <input name="code" placeholder="COM2545" required></label>
+        <label>Credits <input name="credits" type="number" step="0.5" min="0" placeholder="auto"></label>
+        <label>Attributes <input name="attributes" placeholder="HONR, EXQM"></label>
+        <div class="row"><button class="btn primary" type="submit">Add completed</button></div>
+      </form>
+      <div id="completedTable"></div>
+    </div>
+  </section>
+</main>
+
+<div class="drawer-bg" id="drawerBg"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let state = null;
+
+async function api(path, params = {}, method = "POST") {
+  const body = new URLSearchParams(params).toString();
+  const res = method === "GET"
+    ? await fetch(path + (body ? "?" + body : ""))
+    : await fetch(path, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || "Request failed", false); throw new Error(data.error); }
+  if (data.semesters) { state = data; renderState(); }
+  if (data.message) toast(data.message, data.ok !== false);
+  return data;
+}
+
+let toastTimer;
+function toast(msg, ok = true) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "toast show " + (ok ? "good" : "bad");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "toast", 4500);
+}
+
+// ---------- formatting helpers
+const fmtTime = t => { if (!/^\d{4}$/.test(t)) return t; let h = +t.slice(0, 2), m = t.slice(2); const ap = h >= 12 ? "pm" : "am"; h = h % 12 || 12; return `${h}:${m}${ap}`; };
+const meetText = c => c.meetings.length ? c.meetings.map(m => `${m.days.join("")} ${fmtTime(m.start)}–${fmtTime(m.end)}`).join("; ") : '<span class="muted">TBA / online</span>';
+const seatPill = c => `<span class="pill ${c.seats > 0 ? "good" : "bad"}">${c.seats}/${c.capacity}</span>`;
+const attrPills = c => c.attributes.map(a => `<span class="pill">${esc(a)}</span>`).join("");
+
+function courseActions(c) {
+  return `<button class="btn small ${c.bookmarked ? "on" : ""}" data-bookmark="${c.crn}" title="Bookmark (reserve time slot)">${c.bookmarked ? "★ Booked" : "☆ Book"}</button>
+          <button class="btn small ${c.interested ? "on" : ""}" data-interested="${c.crn}" title="Interested">${c.interested ? "♥" : "♡"}</button>`;
+}
+
+function courseTable(list, extraCols = false) {
+  if (!list.length) return '<div class="empty">Nothing here yet.</div>';
+  return `<table><thead><tr><th>Code</th><th>Title</th><th>Sec</th><th>CRN</th><th>Cr</th><th>Meets</th><th>Instructor</th><th>Campus</th><th>Seats</th><th>Attr</th><th></th></tr></thead><tbody>
+    ${list.map(c => `<tr>
+      <td class="code"><a class="link" data-details="${c.crn}">${esc(c.code)}</a></td>
+      <td>${esc(c.name)}</td><td>${esc(c.section)}</td><td>${c.crn}</td><td>${c.credits}</td>
+      <td style="white-space:nowrap">${meetText(c)}</td><td>${esc(c.teacher)}</td><td>${esc(c.campus)}</td>
+      <td>${seatPill(c)}</td><td>${attrPills(c)}</td>
+      <td style="white-space:nowrap">${courseActions(c)}</td></tr>`).join("")}
+    </tbody></table>`;
+}
+
+// ---------- weekly calendar
+const DAY_NAMES = { U: "Sun", M: "Mon", T: "Tue", W: "Wed", R: "Thu", F: "Fri", S: "Sat" };
+const COLORS = ["#cfe0ff","#d5f2df","#ffe3c2","#f6d5f0","#d9f1f6","#fff1a8","#e2dbff","#ffd6d6","#e3ecc6","#cde7e1"];
+const toMin = t => +t.slice(0, 2) * 60 + +t.slice(2);
+
+function weekCalendar(courses) {
+  const used = new Set(["M", "T", "W", "R", "F"]);
+  courses.forEach(c => c.meetings.forEach(m => m.days.forEach(d => used.add(d))));
+  const days = ["U", "M", "T", "W", "R", "F", "S"].filter(d => used.has(d));
+  let lo = 9 * 60, hi = 19 * 60;
+  courses.forEach(c => c.meetings.forEach(m => { lo = Math.min(lo, toMin(m.start)); hi = Math.max(hi, toMin(m.end)); }));
+  lo = Math.floor(lo / 60) * 60; hi = Math.ceil(hi / 60) * 60;
+  const pxPerMin = 0.9, height = (hi - lo) * pxPerMin;
+  const blocks = {}; days.forEach(d => blocks[d] = []);
+  courses.forEach((c, i) => c.meetings.forEach(m => m.days.forEach(d => blocks[d] && blocks[d].push({ c, m, color: COLORS[i % COLORS.length] }))));
+  let hours = "";
+  for (let t = lo; t <= hi; t += 60) hours += `<div class="hour" style="top:${(t - lo) * pxPerMin}px"></div>`;
+  let labels = "";
+  for (let t = lo; t < hi; t += 60) labels += `<div class="tlabel" style="top:${(t - lo) * pxPerMin}px">${fmtTime(String(t / 60).padStart(2, "0") + "00").replace(":00", "")}</div>`;
+  const cols = days.map(d => {
+    const list = blocks[d];
+    return `<div class="col" style="height:${height}px">${hours}${list.map(b => {
+      const s = toMin(b.m.start), e = toMin(b.m.end);
+      const clash = list.some(o => o !== b && toMin(o.m.start) < e && s < toMin(o.m.end));
+      return `<div class="block ${clash ? "clash" : ""}" data-details="${b.c.crn}" style="top:${(s - lo) * pxPerMin}px;height:${Math.max((e - s) * pxPerMin, 18)}px;background:${b.color}" title="${esc(b.c.name)}">
+        <b>${esc(b.c.code)}</b>${fmtTime(b.m.start)}–${fmtTime(b.m.end)}<br>${esc((b.m.building || "") + " " + (b.m.room || ""))}</div>`;
+    }).join("")}</div>`;
+  }).join("");
+  return `<div class="week" style="--days:${days.length}">
+    <div class="dayhead"></div>${days.map(d => `<div class="dayhead">${DAY_NAMES[d] || d}</div>`).join("")}
+    <div class="times" style="height:${height}px">${labels}</div>${cols}</div>`;
+}
+
+// ---------- state rendering
+function renderState() {
+  const s = state;
+  $("#semester").innerHTML = s.semesters.map(x => `<option value="${esc(x.file)}" ${x.file === s.semester ? "selected" : ""}>${esc(x.label)}</option>`).join("");
+  $("#profileSelect").innerHTML = s.profiles.map(p => `<option ${p === s.profile ? "selected" : ""}>${esc(p)}</option>`).join("") || "<option value=''>(none saved)</option>";
+  $("#userLabel").textContent = s.profile ? `— ${s.user.name}` : "— guest";
+  $("#creditBadge").textContent = `${s.bookmarkedCredits} cr bookmarked`;
+  $("#creditBadge").className = "pill " + (s.bookmarkedCredits > 17.5 ? "bad" : s.bookmarkedCredits >= 12 ? "good" : "");
+  const curCampus = $("#campusSelect").value;
+  renderDepartments(s.departments);
+  updateRefreshButton(lastRefresh);
+  $("#campusSelect").innerHTML = `<option value="">Any</option>` + s.campuses.map(c => `<option ${c === curCampus ? "selected" : ""}>${esc(c)}</option>`).join("");
+  // week
+  $("#weekSummary").textContent = `${s.bookmarked.length} sections · ${s.bookmarkedCredits} credits`;
+  $("#warnings").innerHTML = s.warnings.map(w => `<div class="pill warn" style="display:block;margin-bottom:6px;padding:6px 10px">⚠ ${esc(w)}</div>`).join("");
+  $("#weekCal").innerHTML = s.bookmarked.length ? weekCalendar(s.bookmarked) : '<div class="empty">Bookmark sections from Search, Recommendations, or Build Schedule to see your week.</div>';
+  const unsched = s.bookmarked.filter(c => !c.meetings.length);
+  $("#unscheduled").textContent = unsched.length ? "No set meeting time: " + unsched.map(c => c.code).join(", ") : "";
+  $("#bookmarkTable").innerHTML = courseTable(s.bookmarked);
+  $("#interestedTable").innerHTML = courseTable(s.interested);
+  // profile
+  const u = s.user, f = $("#profileForm");
+  f.name.value = u.name; f.campus.value = u.campus; f.school.value = u.school; f.jsTrack.value = u.jewishStudiesTrack || "undeclared"; f.honors.checked = u.honors;
+  if (!$("#saveName").value && s.profile) $("#saveName").value = s.profile;
+  $("#programList").innerHTML = u.programs.length ? `<table><thead><tr><th>Program</th><th>Type</th><th>Concentration</th><th></th></tr></thead><tbody>${u.programs.map(p => `
+    <tr><td>${esc(p.label)}</td><td>${p.kind}</td>
+    <td>${p.tracks.length ? `<select data-track="${esc(p.key)}"><option value="">(none)</option>${p.tracks.map(t => `<option ${t === p.track ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>` : '<span class="muted">—</span>'}</td>
+    <td><button class="btn small" data-remove-program="${esc(p.key)}">Remove</button></td></tr>`).join("")}</tbody></table>` : '<div class="empty">No programs yet.</div>';
+  $("#completedSummary").textContent = `${u.completed.length} courses · ${u.completedCredits} credits`;
+  $("#completedTable").innerHTML = u.completed.length ? `<table><thead><tr><th>Code</th><th>Credits</th><th>Dept</th><th>Attributes</th><th></th></tr></thead><tbody>${u.completed.map(c => `
+    <tr><td class="code">${esc(c.code)}</td><td>${c.credits ?? ""}</td><td>${esc(c.department)}</td><td>${c.attributes.map(a => `<span class="pill">${esc(a)}</span>`).join("")}</td>
+    <td><button class="btn small" data-remove-completed="${c.index}">Remove</button></td></tr>`).join("")}</tbody></table>` : '<div class="empty">No completed courses.</div>';
+  if (currentTab === "progress") loadProgress();
+}
+
+// ---------- tabs
+let currentTab = "search";
+$("#tabs").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  currentTab = b.dataset.tab;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("main > section").forEach(sec => sec.hidden = sec.id !== "tab-" + currentTab);
+  if (currentTab === "progress") loadProgress();
+});
+
+// ---------- search
+let lastSearch = null;
+async function runSearch(params) {
+  lastSearch = params;
+  const data = await api("/api/search", params, "GET");
+  $("#resultCount").textContent = `Results (${data.total}${data.total > data.results.length ? `, showing first ${data.results.length}` : ""})`;
+  $("#results").innerHTML = data.results.length ? courseTable(data.results) : '<div class="empty">No matches.</div>';
+}
+$("#searchForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const params = {};
+  new FormData(e.target).forEach((v, k) => { if (String(v).trim()) params[k] = String(v).trim(); });
+  const chosen = allDepts.filter(d => deptSel.has(d)).map(d => d.toLowerCase()).join(" ");
+  if (deptMode === "include" && deptSel.size) params.dept = chosen;
+  if (deptMode === "exclude" && deptSel.size) params.deptExclude = chosen;
+  runSearch(params);
+});
+$("#searchForm").addEventListener("reset", () => {
+  deptSel.clear(); $("#deptFilter").value = ""; setDeptMode("include"); drawDeptGrid();
+});
+
+// ---------- department switches (allow-list / block-list)
+let allDepts = [], deptSel = new Set(), deptMode = "include";
+function renderDepartments(list) {
+  if (list.join() === allDepts.join()) return;      // unchanged: keep the user's toggles
+  allDepts = list;
+  deptSel = new Set([...deptSel].filter(d => list.includes(d)));
+  drawDeptGrid();
+}
+function visibleDepts() {
+  const q = $("#deptFilter").value.trim().toUpperCase();
+  return q ? allDepts.filter(d => d.includes(q)) : allDepts;
+}
+function drawDeptGrid() {
+  $("#deptGrid").innerHTML = visibleDepts().map(d => `
+    <label class="switch"><input type="checkbox" data-dept="${esc(d)}" ${deptSel.has(d) ? "checked" : ""}><span class="track"></span>${esc(d)}</label>`).join("")
+    || '<span class="muted">No departments match.</span>';
+  updateDeptSummary();
+}
+function updateDeptSummary() {
+  const n = deptSel.size, list = allDepts.filter(d => deptSel.has(d));
+  const names = list.length <= 6 ? list.join(", ") : list.slice(0, 6).join(", ") + ` +${list.length - 6} more`;
+  $("#deptSummary").textContent = !n ? "All"
+    : deptMode === "include" ? (n === allDepts.length ? "All" : `Only ${names}`)
+    : (n === allDepts.length ? "None (every department hidden)" : `All except ${names}`);
+  $("#deptHint").textContent = deptMode === "include"
+    ? (n ? `${n} selected` : "Nothing selected = every department")
+    : `${n} hidden`;
+}
+function setDeptMode(mode) {
+  deptMode = mode;
+  document.querySelectorAll("[data-dept-mode]").forEach(b => b.classList.toggle("on", b.dataset.deptMode === mode));
+  $("#deptDetails").classList.toggle("exclude", mode === "exclude");
+  updateDeptSummary();
+}
+document.querySelectorAll("[data-dept-mode]").forEach(b => b.onclick = () => setDeptMode(b.dataset.deptMode));
+$("#deptGrid").addEventListener("change", e => {
+  const d = e.target.dataset.dept; if (!d) return;
+  e.target.checked ? deptSel.add(d) : deptSel.delete(d);
+  updateDeptSummary();
+});
+$("#deptAll").onclick = () => { visibleDepts().forEach(d => deptSel.add(d)); drawDeptGrid(); };
+$("#deptNone").onclick = () => { visibleDepts().forEach(d => deptSel.delete(d)); drawDeptGrid(); };
+$("#deptFilter").addEventListener("input", drawDeptGrid);
+$("#deptFilter").addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); });
+
+// ---------- global clicks (bookmark, interested, details, profile buttons)
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-bookmark],[data-interested],[data-details],[data-remove-program],[data-remove-completed],[data-save-plan]");
+  if (!t) return;
+  if (t.dataset.bookmark) { await api("/api/bookmark", { crn: t.dataset.bookmark }); refreshViews(); }
+  else if (t.dataset.interested) { await api("/api/interested", { crn: t.dataset.interested }); refreshViews(); }
+  else if (t.dataset.details) openDetails(t.dataset.details);
+  else if (t.dataset.removeProgram) api("/api/program/remove", { key: t.dataset.removeProgram });
+  else if (t.dataset.removeCompleted) api("/api/completed/remove", { index: t.dataset.removeCompleted });
+  else if (t.dataset.savePlan !== undefined) {
+    const plan = lastPlans[+t.dataset.savePlan];
+    await api("/api/schedule/save", { crns: plan.courses.map(c => c.crn).join(","), replace: $("#withoutBookmarks").checked });
+  }
+});
+document.addEventListener("change", e => {
+  if (e.target.dataset.track !== undefined) api("/api/program/track", { key: e.target.dataset.track, track: e.target.value });
+});
+
+function refreshViews() {
+  if (lastSearch && currentTab === "search") runSearch(lastSearch);
+  if ($("#drawer").classList.contains("open") && drawerCrn && drawerCrn !== "log") openDetails(drawerCrn, true);
+  if (currentTab === "recommend" && lastRecs) loadRecommend();
+}
+
+// ---------- details drawer
+let drawerCrn = null;
+async function openDetails(crn, keep) {
+  drawerCrn = crn;
+  const c = await api("/api/course", { crn }, "GET");
+  const d = $("#drawer");
+  d.innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.code)} — ${esc(c.name)}</h2><button class="btn small" id="closeDrawer">✕</button></div>
+    <div class="row" style="margin-top:8px">${courseActions(c)} ${c.prereqsMet ? '<span class="pill good">Prereqs met</span>' : '<span class="pill bad">Prereqs not met</span>'}</div>
+    <dl>
+      <dt>CRN / Section</dt><dd>${c.crn} · ${esc(c.section)}</dd>
+      <dt>Credits</dt><dd>${c.credits}</dd>
+      <dt>Instructor</dt><dd>${esc(c.teacher)}</dd>
+      <dt>Campus</dt><dd>${esc(c.campus)}</dd>
+      <dt>Meets</dt><dd>${c.meetings.length ? c.meetings.map(m => `${m.days.join("")} ${fmtTime(m.start)}–${fmtTime(m.end)} ${esc(m.building)} ${esc(m.room)}`).join("<br>") : "TBA / online"}</dd>
+      <dt>Seats</dt><dd>${c.seats} of ${c.capacity} open · ${c.waitlist} waitlisted</dd>
+      <dt>Prerequisites</dt><dd>${esc(c.prerequisites) || '<span class="muted">none listed</span>'}</dd>
+      <dt>Corequisites</dt><dd>${esc(c.corequisites) || '<span class="muted">none</span>'}</dd>
+      <dt>Pre- or co-req</dt><dd>${esc(c.flexible) || '<span class="muted">none</span>'}</dd>
+      ${c.notes ? `<dt>Notes</dt><dd>${esc(c.notes)}</dd>` : ""}
+      <dt>Attributes</dt><dd>${c.attributes.map((a, i) => `<span class="pill" title="${esc(c.attributeDescriptions[i] || "")}">${esc(a)}</span>`).join("") || '<span class="muted">none</span>'}</dd>
+    </dl>
+    <h3>Description</h3><p>${esc(c.description) || '<span class="muted">No description.</span>'}</p>
+    ${c.otherSections.length ? `<h3>Other sections</h3>${c.otherSections.map(o => `<div class="row" style="margin:6px 0"><a class="link" data-details="${o.crn}">§${esc(o.section)} · CRN ${o.crn}</a><span>${meetText(o)}</span>${seatPill(o)} ${courseActions(o)}</div>`).join("")}` : ""}`;
+  d.classList.add("open"); $("#drawerBg").classList.add("open");
+  $("#closeDrawer").onclick = closeDrawer;
+}
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#drawerBg").classList.remove("open"); drawerCrn = null; }
+$("#drawerBg").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+// ---------- progress
+async function loadProgress() {
+  const data = await api("/api/progress", {}, "GET");
+  const out = data.problems.map(p => `<div class="panel"><span class="pill warn">Note</span> ${esc(p)}</div>`).join("");
+  $("#progressOut").innerHTML = out + `<div class="cards">${data.sections.map(s => `
+    <div class="panel">
+      <div class="plan-head"><h2 style="margin:0">${esc(s.name)}</h2>${s.satisfied ? '<span class="pill good">Complete</span>' : '<span class="pill bad">In progress</span>'}</div>
+      ${s.track ? `<div class="muted">Concentration: ${esc(s.track)}</div>` : ""}
+      ${s.remaining.length ? `<h3 style="margin-top:10px">Remaining</h3><ul class="tight">${s.remaining.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+      ${s.notes.length ? `<h3 style="margin-top:10px">Not automatically checked</h3><ul class="tight muted">${s.notes.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+      ${s.allocationNotes.length ? `<h3 style="margin-top:10px">Allocation notes</h3><ul class="tight muted">${s.allocationNotes.map(r => `<li>${esc(r)}</li>`).join("")}</ul>` : ""}
+    </div>`).join("")}</div>` || '<div class="empty">Nothing to show.</div>';
+}
+
+// ---------- recommendations
+let lastRecs = null;
+async function loadRecommend() {
+  $("#recommendOut").innerHTML = '<div class="empty">Thinking…</div>';
+  const data = await api("/api/recommend", {}, "GET");
+  lastRecs = data;
+  $("#recommendOut").innerHTML = data.recommendations.length ? data.recommendations.map((r, i) => `
+    <div class="panel">
+      <div class="plan-head"><h2 style="margin:0">${i + 1}. <a class="link" data-details="${r.course.crn}">${esc(r.course.code)}</a> — ${esc(r.course.name)} <span class="muted">(${r.course.credits} cr)</span></h2></div>
+      <ul class="tight">${r.reasons.map(x => `<li>${esc(x)}</li>`).join("")}${r.cautions.map(x => `<li><span class="pill warn">Note</span> ${esc(x)}</li>`).join("")}</ul>
+      <div style="margin-top:10px">${courseTable(r.offerings)}</div>
+    </div>`).join("") : '<div class="panel empty">No current-semester offerings fit your unmet requirements and bookmarked schedule.</div>';
+}
+$("#runRecommend").onclick = loadRecommend;
+
+// ---------- schedule builder
+let lastPlans = [];
+$("#runBuild").onclick = async () => {
+  $("#buildOut").innerHTML = '<div class="empty">Building…</div>';
+  const data = await api("/api/schedule", { earlyDay: $("#earlyDay").value, withoutBookmarks: $("#withoutBookmarks").checked });
+  lastPlans = data.plans;
+  $("#buildOut").innerHTML = data.plans.length ? data.plans.map((p, i) => `
+    <div class="panel">
+      <div class="plan-head"><h2 style="margin:0">Option ${i + 1}</h2>
+        <div class="row"><span class="pill">${p.credits} credits</span><span class="pill">${p.majorCourses} major</span><span class="pill">${p.minorCourses} minor</span><span class="pill">${p.coreCourses} core</span>
+        <button class="btn primary small" data-save-plan="${i}">Save as bookmarks</button></div></div>
+      ${weekCalendar(p.courses)}
+      <table style="margin-top:12px"><tbody>${p.courses.map(c => `<tr><td class="code"><a class="link" data-details="${c.crn}">${esc(c.code)}</a></td><td>${esc(c.name)}<div class="muted">${c.reasons.map(esc).join(" · ")}</div></td><td>${c.credits} cr</td><td style="white-space:nowrap">${meetText(c)}</td></tr>`).join("")}</tbody></table>
+    </div>`).join("") : '<div class="panel empty">No schedule meeting the credit, timing, prerequisite, and seat constraints was found.</div>';
+};
+
+// ---------- catalog refresh
+let refreshTimer = null;
+function updateRefreshButton(status) {
+  const cur = state && state.semesters.find(x => x.file === state.semester);
+  const running = status && status.running;
+  const btn = $("#refreshBtn");
+  btn.disabled = running || !cur || !cur.refreshable;
+  btn.textContent = running ? "↻ Refreshing…" : "↻ Refresh catalog";
+  if (cur && !cur.refreshable) btn.title = "Only <season><year>CoursesFinal.csv files can be refreshed.";
+  const st = $("#refreshStatus");
+  if (!status || (!status.running && !status.finishedAt)) { st.hidden = true; return; }
+  st.hidden = false;
+  st.textContent = status.running
+    ? `Refreshing ${status.file}: step ${status.stepNumber}/${status.steps}, ${status.step} (${status.elapsedSeconds}s)`
+    : status.succeeded ? `Last refresh of ${status.file} finished in ${status.elapsedSeconds}s (log)`
+    : `Refresh of ${status.file} failed: ${status.error} (log)`;
+  st.style.color = status.running ? "" : status.succeeded ? "var(--good)" : "var(--bad)";
+  lastRefresh = status;
+}
+let lastRefresh = null;
+async function pollRefresh() {
+  const status = await api("/api/refresh/status", {}, "GET");
+  updateRefreshButton(status);
+  if ($("#drawer").classList.contains("open") && drawerCrn === "log") showRefreshLog();
+  if (status.running) { refreshTimer = setTimeout(pollRefresh, 2000); return; }
+  refreshTimer = null;
+  if (status.finishedAt && pollRefresh.watching) {
+    pollRefresh.watching = false;
+    toast(status.succeeded ? `Catalog refreshed: ${status.file} reloaded.` : `Refresh failed: ${status.error}`, status.succeeded);
+    await api("/api/state", {}, "GET");
+    refreshViews();
+  }
+}
+$("#refreshBtn").onclick = async () => {
+  await api("/api/refresh", { file: state.semester });
+  pollRefresh.watching = true;
+  clearTimeout(refreshTimer); pollRefresh();
+};
+function showRefreshLog() {
+  const s = lastRefresh; if (!s) return;
+  drawerCrn = "log";
+  $("#drawer").innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Catalog refresh log</h2><button class="btn small" id="closeDrawer">✕</button></div>
+    <p class="muted">${esc(s.file)} · ${s.running ? "running" : s.succeeded ? "finished" : "failed"} · ${s.elapsedSeconds}s</p>
+    <pre style="white-space:pre-wrap;font-size:12px">${esc(s.log.join("\n"))}</pre>`;
+  $("#drawer").classList.add("open"); $("#drawerBg").classList.add("open");
+  $("#closeDrawer").onclick = closeDrawer;
+}
+$("#refreshStatus").onclick = showRefreshLog;
+
+// ---------- header controls
+$("#semester").onchange = e => api("/api/semester", { file: e.target.value }).then(() => { $("#results").innerHTML = '<div class="empty">Semester changed. Search again.</div>'; lastSearch = null; });
+$("#loadProfile").onclick = () => $("#profileSelect").value && api("/api/profile/load", { name: $("#profileSelect").value });
+$("#newProfile").onclick = () => { $("#saveName").value = ""; api("/api/profile/new"); };
+
+// ---------- profile
+$("#profileForm").addEventListener("submit", e => {
+  e.preventDefault(); const f = e.target;
+  api("/api/profile/update", { name: f.name.value, campus: f.campus.value, school: f.school.value, jsTrack: f.jsTrack.value, honors: f.honors.checked });
+});
+$("#saveProfile").onclick = () => api("/api/profile/save", { name: $("#saveName").value.trim() });
+$("#completedForm").addEventListener("submit", async e => {
+  e.preventDefault(); const f = e.target;
+  await api("/api/completed/add", { code: f.code.value, credits: f.credits.value, attributes: f.attributes.value });
+  f.reset();
+});
+let programTimer;
+$("#programQuery").addEventListener("input", e => {
+  clearTimeout(programTimer);
+  programTimer = setTimeout(async () => {
+    const data = await api("/api/programs", { q: e.target.value }, "GET");
+    $("#programResults").innerHTML = data.programs.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join("");
+  }, 200);
+});
+$("#addProgram").onclick = () => $("#programResults").value && api("/api/program/add", { key: $("#programResults").value });
+
+// ---------- boot
+api("/api/state", {}, "GET").then(() => {
+  api("/api/refresh/status", {}, "GET").then(s => { updateRefreshButton(s); if (s.running) { pollRefresh.watching = true; pollRefresh(); } });
+  api("/api/programs", {}, "GET").then(d => $("#programResults").innerHTML = d.programs.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join(""));
+});
+</script>
+</body>
+</html>

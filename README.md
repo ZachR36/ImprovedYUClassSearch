@@ -108,6 +108,36 @@ mvn exec:java -Dexec.args="fall2026CoursesFinal.csv MajorMinorRequirements.txt"
 
 Once the CLI starts, type `make`, `pre`, or `guest` to choose a profile flow, then use commands such as `search`, `bookmark`, `progress`, `recommend`, and `schedule`. Type `exit` during a supported prompt to return safely to the main menu.
 
+### Browser GUI (temporary)
+
+A browser front end runs on top of the same code (see #5). It needs only a JDK (21+); it uses the JDK's built-in HTTP server, so there are no extra dependencies. Run these from the repository root, because the server reads the CSVs, requirement files, `HelperClasses/`, and `Users/` relative to its working directory:
+
+```bash
+mvn -q compile
+java -cp target/classes edu.yu.courseplanner.gui.WebApp
+```
+
+Then open <http://localhost:8080/>. To use another port, pass it as the first argument (`... WebApp 9090`); an optional second argument sets the data directory (default: the current directory). The server only listens on `127.0.0.1`. Stop it with Ctrl+C.
+
+Without Maven:
+
+```bash
+javac -d target/classes $(find src/main/java -name '*.java')
+cp -r src/main/resources/* target/classes/
+java -cp target/classes edu.yu.courseplanner.gui.WebApp
+```
+
+What it offers:
+
+- **Search** with combined filters, including open seats only, prerequisites met, no conflicts with bookmarks, and department switches that work as an allow-list ("Only these") or block-list ("Hide these"). Click a course code for its description, requirements, and other sections.
+- **Bookmark** (☆) and **interested** (♡) toggles, with the same prerequisite, campus, credit-cap, and time-conflict checks as the CLI.
+- **My Week**: a calendar of bookmarked sections with clashes outlined and corequisite warnings.
+- **Progress**, **Recommendations**, and **Build Schedule**, which can save a proposed schedule as your bookmarks.
+- **Profile**: majors/minors, concentration, honors, completed courses, saved to `Users/<name>.txt` (gitignored).
+- **Semester** picker over every `*CoursesFinal.csv`, and **↻ Refresh catalog**, which runs the same steps as `refresh-catalog.sh` for the selected semester (about 5 minutes, mostly DescriptionFetcher; see #4) and reloads it. Bookmarks whose CRNs still exist are kept. Only files named `<season><year>CoursesFinal.csv` can be refreshed.
+
+Bookmarks and interested lists live in memory and reset when the server restarts; profiles persist once saved.
+
 ### Refreshing the catalog
 
 To rebuild a catalog with current seats, rooms, and instructors, or to build one for a new semester:
