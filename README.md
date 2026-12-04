@@ -133,7 +133,7 @@ What it offers:
 - **Bookmark** (☆) and **interested** (♡) toggles, with the same prerequisite, campus, credit-cap, and time-conflict checks as the CLI.
 - **My Week**: a calendar of bookmarked sections with clashes outlined and corequisite warnings.
 - **Progress**, **Recommendations**, and **Build Schedule**, which can save a proposed schedule as your bookmarks.
-- **Profile**: majors/minors, concentration, honors, completed courses, saved to `Users/<name>.txt` (gitignored).
+- **Profile**: majors/minors, concentration, honors, Jewish studies track (plus the MYP early shiur day, which Build Schedule keeps free), Israel credits, and completed courses, saved to `Users/<name>.txt` (gitignored). Completed courses can be added by **term + CRN**: the GUI looks the section up in Banner (past "View Only" terms included) and fills in the code, credits, and attribute codes. The first lookup in a term downloads that whole term (about 10 seconds), then it is cached.
 - **Semester** picker over every `*CoursesFinal.csv`, and **↻ Refresh catalog**, which runs the same steps as `refresh-catalog.sh` for the selected semester (about 5 minutes, mostly DescriptionFetcher; see #4) and reloads it. Bookmarks whose CRNs still exist are kept. Only files named `<season><year>CoursesFinal.csv` can be refreshed.
 
 Bookmarks and interested lists live in memory and reset when the server restarts; profiles persist once saved.

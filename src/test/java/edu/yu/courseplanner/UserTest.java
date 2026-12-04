@@ -152,6 +152,26 @@ public class UserTest {
     }
 
     @Test
+    void roundTrip_mypEarlyDayPreserved() throws IOException {
+        User original = new User("Diana", true, "Wilf", "YC", new HashSet<>());
+        original.setJewishStudiesTrack("MYP");
+        original.setMypEarlyDay("r");
+        original.addCompletedClass("COM1300");
+        Path file = tempDir.resolve("roundtrip.txt");
+        original.saveToFile(file);
+        User loaded = new User(file);
+        assertEquals("R", loaded.getMypEarlyDay());
+        assertEquals(Set.of("COM1300"), loaded.getCompletedCourses());
+    }
+
+    @Test
+    void mypEarlyDay_rejectsOtherDays() {
+        User user = new User("Diana", true, "Wilf", "YC", new HashSet<>());
+        user.setMypEarlyDay("W");
+        assertEquals("", user.getMypEarlyDay());
+    }
+
+    @Test
     void roundTrip_honorsPreserved() throws IOException {
         User original = new User("Diana", true, "Wilf", "YC", new HashSet<>());
         Path file = tempDir.resolve("roundtrip.txt");

@@ -37,6 +37,8 @@ public class User {
     private Map<String, String> selectedProgramTracks;
     // MYP, BMP, IBC, JSS, or "undeclared" when not applicable/known.
     private String jewishStudiesTrack;
+    // MYP students' early shiur day: "T", "R", or "" when unknown/not MYP.
+    private String mypEarlyDay = "";
 
     public User(Path filePath) throws IOException {
         try (BufferedReader reader = Files.newBufferedReader(filePath)) {
@@ -78,7 +80,9 @@ public class User {
             }
             for (int i = courseStart; i < remainingLines.size(); i++) {
                 String line = remainingLines.get(i);
-                if (line.startsWith("PROGRAM_TRACK|")) {
+                if (line.startsWith("MYP_EARLY_DAY|")) {
+                    setMypEarlyDay(line.substring("MYP_EARLY_DAY|".length()));
+                } else if (line.startsWith("PROGRAM_TRACK|")) {
                     addSerializedProgramTrack(line);
                 } else {
                     addSerializedCompletedCourse(line);
@@ -141,6 +145,7 @@ public class User {
         this.majors = new LinkedHashSet<>(other.majors);
         this.minors = new LinkedHashSet<>(other.minors);
         this.jewishStudiesTrack = other.jewishStudiesTrack;
+        this.mypEarlyDay = other.mypEarlyDay;
         this.completedCourses = new ArrayList<>(other.completedCourses);
         this.selectedProgramTracks = new LinkedHashMap<>(other.selectedProgramTracks);
     }
@@ -240,6 +245,16 @@ public class User {
     public void setJewishStudiesTrack(String jewishStudiesTrack) {
         this.jewishStudiesTrack = jewishStudiesTrack == null || jewishStudiesTrack.isBlank()
                 ? "undeclared" : jewishStudiesTrack.trim().toUpperCase();
+    }
+
+    /** "T" or "R" for an MYP student's early shiur day, or "" if not set. */
+    public String getMypEarlyDay() {
+        return mypEarlyDay;
+    }
+
+    public void setMypEarlyDay(String day) {
+        String normalized = day == null ? "" : day.trim().toUpperCase();
+        this.mypEarlyDay = normalized.equals("T") || normalized.equals("R") ? normalized : "";
     }
 
     public Set<String> getCompletedCourses() {
@@ -346,6 +361,10 @@ public class User {
             writer.newLine();
             writer.write("TRACK:" + jewishStudiesTrack);
             writer.newLine();
+            if (!mypEarlyDay.isEmpty()) {
+                writer.write("MYP_EARLY_DAY|" + mypEarlyDay);
+                writer.newLine();
+            }
             for (Map.Entry<String, String> selection : selectedProgramTracks.entrySet()) {
                 writer.write("PROGRAM_TRACK|" + selection.getKey() + "|" + selection.getValue());
                 writer.newLine();

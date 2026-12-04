@@ -91,7 +91,12 @@ public final class WebApp {
     route(server, "/api/program/remove", WebApp::removeProgram);
     route(server, "/api/program/track", WebApp::setTrack);
     route(server, "/api/refresh", WebApp::startRefresh);
+    route(server, "/api/israel", WebApp::setIsraelCredits);
+    // Banner lookups can take seconds; they touch no planner state, so they skip the lock.
+    route(server, "/api/terms", WebApp::bannerTerms, false);
+    route(server, "/api/lookup", WebApp::bannerLookup, false);
     route(server, "/api/refresh/status", p -> CatalogRefresh.status());
+    server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(4));
     server.start();
     System.out.println("YU Course Planner GUI running at http://localhost:" + port + "/");
   }
@@ -99,6 +104,11 @@ public final class WebApp {
   // ------------------------------------------------------------ plumbing
 
   private static void route(HttpServer server, String path, Function<Map<String, String>, Object> handler) {
+    route(server, path, handler, true);
+  }
+
+  private static void route(HttpServer server, String path, Function<Map<String, String>, Object> handler,
+                            boolean locked) {
     server.createContext(path, exchange -> {
       if (!exchange.getRequestURI().getPath().equals(path)) {
         send(exchange, 404, "application/json", "{\"error\":\"Not found\"}");
@@ -110,7 +120,11 @@ public final class WebApp {
           params.putAll(parseQuery(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
         }
         Object result;
-        synchronized (LOCK) {
+        if (locked) {
+          synchronized (LOCK) {
+            result = handler.apply(params);
+          }
+        } else {
           result = handler.apply(params);
         }
         send(exchange, 200, "application/json", Json.write(result));
@@ -309,6 +323,10 @@ public final class WebApp {
     out.put("campus", user.getCampus());
     out.put("school", user.getSchool());
     out.put("jewishStudiesTrack", user.getJewishStudiesTrack());
+    out.put("mypEarlyDay", user.getMypEarlyDay());
+    out.put("israelCredits", user.getCompletedCourseRecords().stream()
+        .filter(c -> c.getCourseCode().equals(ISRAEL_CODE) && c.getCredits() != null)
+        .mapToDouble(CompletedCourse::getCredits).sum());
     Map<String, DegreeProgram> catalog = DegreeProgram.getCatalog();
     List<Map<String, Object>> programs = new ArrayList<>();
     for (String key : user.getMajors()) programs.add(programJson(catalog, key, "major", user));
@@ -585,8 +603,9 @@ public final class WebApp {
 
   private static Object buildSchedules(Map<String, String> p) {
     boolean withoutBookmarks = "true".equals(param(p, "withoutBookmarks"));
-    String earlyDay = param(p, "earlyDay").toUpperCase();
-    if (!earlyDay.equals("T") && !earlyDay.equals("R")) earlyDay = "";
+    // The MYP early shiur day is part of the profile (set on the Profile tab).
+    String earlyDay = "MYP".equalsIgnoreCase(UserSession.currentUser.getJewishStudiesTrack())
+        ? UserSession.currentUser.getMypEarlyDay() : "";
     List<Course> original = UserSession.getBookmarked();
     List<SchedulePlan> plans = new ArrayList<>();
     String day = earlyDay;
@@ -710,6 +729,8 @@ public final class WebApp {
     if (p.containsKey("jsTrack")) {
       user.setJewishStudiesTrack(param(p, "jsTrack").isEmpty() ? "undeclared" : param(p, "jsTrack"));
     }
+    if (p.containsKey("earlyDay")) user.setMypEarlyDay(param(p, "earlyDay"));
+    if (!"MYP".equalsIgnoreCase(user.getJewishStudiesTrack())) user.setMypEarlyDay("");
     Map<String, Object> out = new LinkedHashMap<>(state());
     out.put("message", "Profile updated (not yet saved to disk).");
     return out;
@@ -798,6 +819,49 @@ public final class WebApp {
       UserSession.currentUser.setSelectedProgramTrack(key, track);
     }
     return withMessage(track.isEmpty() ? "Cleared concentration." : "Concentration set to " + track + ".");
+  }
+
+  /** Israel-year credits are stored the way the CLI profiles already record
+   *  them: HES1900 records of 16 credits per semester (32 for a full year). */
+  static final String ISRAEL_CODE = "HES1900";
+
+  private static Object setIsraelCredits(Map<String, String> p) {
+    int credits;
+    try {
+      credits = Integer.parseInt(param(p, "credits"));
+    } catch (NumberFormatException e) {
+      throw new ApiError("Israel credits must be 0, 16 or 32.");
+    }
+    if (credits != 0 && credits != 16 && credits != 32) throw new ApiError("Israel credits must be 0, 16 or 32.");
+    User user = UserSession.currentUser;
+    for (CompletedCourse c : new ArrayList<>(user.getCompletedCourseRecords())) {
+      if (c.getCourseCode().equals(ISRAEL_CODE)) user.removeCompletedCourse(c);
+    }
+    for (int i = 0; i < credits / 16; i++) {
+      user.addCompletedCourse(new CompletedCourse(ISRAEL_CODE, 16.0, "HES", Set.of()));
+    }
+    return withMessage(credits == 0 ? "Removed Israel credits." : "Israel credits set to " + credits + ".");
+  }
+
+  private static Object bannerTerms(Map<String, String> p) {
+    try {
+      return Map.of("terms", BannerLookup.terms());
+    } catch (IOException | InterruptedException | RuntimeException e) {
+      throw new ApiError("Could not reach YU's registration system: " + e.getMessage());
+    }
+  }
+
+  private static Object bannerLookup(Map<String, String> p) {
+    Map<String, Object> section;
+    try {
+      section = BannerLookup.find(param(p, "term"), param(p, "crn"));
+    } catch (IllegalArgumentException e) {
+      throw new ApiError(e.getMessage());
+    } catch (IOException | InterruptedException | RuntimeException e) {
+      throw new ApiError("Could not reach YU's registration system: " + e.getMessage());
+    }
+    if (section == null) throw new ApiError("No section with CRN " + param(p, "crn") + " in that term.");
+    return Map.of("section", section);
   }
 
   private static Object withMessage(String message) {

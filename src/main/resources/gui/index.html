@@ -196,7 +196,7 @@ dd { margin: 0; }
   <section id="tab-build" hidden>
     <div class="panel">
       <div class="row">
-        <label>MYP early shiur day <select id="earlyDay"><option value="">None / not MYP</option><option value="T">Tuesday</option><option value="R">Thursday</option></select></label>
+        <span class="muted" id="earlyDayNote"></span>
         <label class="check"><input type="checkbox" id="withoutBookmarks"> Plan without my current bookmarks</label>
         <button class="btn primary" id="runBuild">Build schedules</button>
       </div>
@@ -214,6 +214,7 @@ dd { margin: 0; }
         <label>Campus <select name="campus"><option value="wilf">Wilf</option><option value="beren">Beren</option><option value="wilf beren">Guest (both)</option></select></label>
         <label>School <select name="school"><option value="yc">YC</option><option value="syms">Syms</option><option value="stern">Stern</option><option value="yc syms beren">Guest (all)</option></select></label>
         <label>Jewish studies track <select name="jsTrack"><option value="undeclared">Undeclared</option><option>MYP</option><option>BMP</option><option>IBC</option><option>JSS</option></select></label>
+        <label id="earlyDayWrap" hidden>MYP early shiur day <select name="earlyDay"><option value="">Not set</option><option value="T">Tuesday</option><option value="R">Thursday</option></select></label>
         <label class="check"><input type="checkbox" name="honors" value="true"> Honors</label>
         <div class="row"><button class="btn" type="submit">Apply</button></div>
       </form>
@@ -233,6 +234,18 @@ dd { margin: 0; }
     </div>
     <div class="panel">
       <div class="plan-head"><h2>Completed courses</h2><span class="muted" id="completedSummary"></span></div>
+      <div class="row" style="margin-bottom:12px">
+        <label class="check"><input type="checkbox" id="israelCheck"> Israel credits</label>
+        <select id="israelAmount" hidden><option value="16">One semester (16 cr)</option><option value="32">Full year (32 cr)</option></select>
+      </div>
+      <h3>Add by CRN <span class="muted" style="font-weight:400">(looked up in YU's registration system)</span></h3>
+      <form id="lookupForm" class="grid-form" style="margin-bottom:8px">
+        <label>Term <select id="lookupTerm"><option value="">Open this tab to load terms</option></select></label>
+        <label>CRN <input id="lookupCrn" inputmode="numeric" pattern="\d{5}" placeholder="90552" required></label>
+        <div class="row"><button class="btn primary" id="lookupBtn" type="submit">Look up</button></div>
+      </form>
+      <div id="lookupPreview" style="margin-bottom:14px"></div>
+      <h3>Add manually <span class="muted" style="font-weight:400">(transfer/AP credit, or anything without a CRN)</span></h3>
       <form id="completedForm" class="grid-form" style="margin-bottom:12px">
         <label>Course code <input name="code" placeholder="COM2545" required></label>
         <label>Credits <input name="credits" type="number" step="0.5" min="0" placeholder="auto"></label>
@@ -351,6 +364,15 @@ function renderState() {
   // profile
   const u = s.user, f = $("#profileForm");
   f.name.value = u.name; f.campus.value = u.campus; f.school.value = u.school; f.jsTrack.value = u.jewishStudiesTrack || "undeclared"; f.honors.checked = u.honors;
+  f.earlyDay.value = u.mypEarlyDay || ""; showEarlyDay();
+  const isMyp = (u.jewishStudiesTrack || "").toUpperCase() === "MYP";
+  const dayName = { T: "Tuesday", R: "Thursday" }[u.mypEarlyDay];
+  $("#earlyDayNote").innerHTML = !isMyp ? "" : dayName
+    ? `MYP early shiur day: <b>${dayName}</b> (change it on the Profile tab)`
+    : `MYP early shiur day isn't set; <a class="link" data-goto="profile">set it on the Profile tab</a> so schedules avoid it`;
+  $("#israelCheck").checked = u.israelCredits > 0;
+  $("#israelAmount").hidden = !(u.israelCredits > 0);
+  if (u.israelCredits > 0) $("#israelAmount").value = u.israelCredits >= 32 ? "32" : "16";
   if (!$("#saveName").value && s.profile) $("#saveName").value = s.profile;
   $("#programList").innerHTML = u.programs.length ? `<table><thead><tr><th>Program</th><th>Type</th><th>Concentration</th><th></th></tr></thead><tbody>${u.programs.map(p => `
     <tr><td>${esc(p.label)}</td><td>${p.kind}</td>
@@ -526,7 +548,7 @@ $("#runRecommend").onclick = loadRecommend;
 let lastPlans = [];
 $("#runBuild").onclick = async () => {
   $("#buildOut").innerHTML = '<div class="empty">Building…</div>';
-  const data = await api("/api/schedule", { earlyDay: $("#earlyDay").value, withoutBookmarks: $("#withoutBookmarks").checked });
+  const data = await api("/api/schedule", { withoutBookmarks: $("#withoutBookmarks").checked });
   lastPlans = data.plans;
   $("#buildOut").innerHTML = data.plans.length ? data.plans.map((p, i) => `
     <div class="panel">
@@ -595,7 +617,58 @@ $("#newProfile").onclick = () => { $("#saveName").value = ""; api("/api/profile/
 // ---------- profile
 $("#profileForm").addEventListener("submit", e => {
   e.preventDefault(); const f = e.target;
-  api("/api/profile/update", { name: f.name.value, campus: f.campus.value, school: f.school.value, jsTrack: f.jsTrack.value, honors: f.honors.checked });
+  api("/api/profile/update", { name: f.name.value, campus: f.campus.value, school: f.school.value, jsTrack: f.jsTrack.value,
+    earlyDay: f.jsTrack.value === "MYP" ? f.earlyDay.value : "", honors: f.honors.checked });
+});
+function showEarlyDay() { $("#earlyDayWrap").hidden = $("#profileForm").jsTrack.value !== "MYP"; }
+$("#profileForm").jsTrack.addEventListener("change", showEarlyDay);
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-goto]"); if (!g) return;
+  document.querySelector(`#tabs button[data-tab="${g.dataset.goto}"]`).click();
+});
+
+// ---------- Israel credits
+$("#israelCheck").addEventListener("change", e => {
+  $("#israelAmount").hidden = !e.target.checked;
+  api("/api/israel", { credits: e.target.checked ? $("#israelAmount").value : 0 });
+});
+$("#israelAmount").addEventListener("change", e => api("/api/israel", { credits: e.target.value }));
+
+// ---------- add completed course by term + CRN (looked up in Banner)
+let termsLoaded = false, lookedUp = null;
+async function loadTerms() {
+  if (termsLoaded) return;
+  termsLoaded = true;
+  $("#lookupTerm").innerHTML = "<option>Loading terms…</option>";
+  try {
+    const data = await api("/api/terms", {}, "GET");
+    $("#lookupTerm").innerHTML = data.terms.map(t => `<option value="${esc(t.code)}">${esc(t.description)}</option>`).join("");
+  } catch (e) { termsLoaded = false; $("#lookupTerm").innerHTML = "<option value=''>Could not load terms</option>"; }
+}
+document.querySelector('#tabs button[data-tab="profile"]').addEventListener("click", loadTerms);
+$("#lookupForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const term = $("#lookupTerm").value, crn = $("#lookupCrn").value.trim();
+  if (!term) return toast("Pick a term first.", false);
+  const btn = $("#lookupBtn"); btn.disabled = true; btn.textContent = "Looking up…";
+  $("#lookupPreview").innerHTML = '<span class="muted">Downloading that term from Banner (first lookup in a term takes a few seconds)…</span>';
+  try {
+    const { section: c } = await api("/api/lookup", { term, crn }, "GET");
+    lookedUp = c;
+    const already = state.user.completed.some(x => x.code === c.code);
+    $("#lookupPreview").innerHTML = `<div class="panel" style="margin:0;padding:12px">
+      <div class="plan-head"><div><b>${esc(c.code)}</b> — ${esc(c.title)} <span class="muted">(${c.credits ?? "?"} cr)</span></div>
+        <button class="btn primary small" id="lookupAdd" type="button">Add to completed</button></div>
+      <div class="muted">${esc(c.termDescription)} · CRN ${esc(c.crn)} · §${esc(c.section)} · ${esc(c.campus)} · ${esc(c.instructor)}</div>
+      <div style="margin-top:6px">${c.attributes.length ? c.attributes.map((a, i) => `<span class="pill" title="${esc(c.attributeDescriptions[i])}">${esc(a)}</span>`).join("") : '<span class="muted">No attributes</span>'}</div>
+      ${already ? `<div class="pill warn" style="margin-top:6px">${esc(c.code)} is already in your completed courses</div>` : ""}</div>`;
+    $("#lookupAdd").onclick = async () => {
+      await api("/api/completed/add", { code: lookedUp.code, credits: lookedUp.credits ?? "", department: lookedUp.department, attributes: lookedUp.attributes.join(",") });
+      $("#lookupPreview").innerHTML = ""; $("#lookupCrn").value = ""; $("#lookupCrn").focus();
+    };
+  } catch (err) {
+    $("#lookupPreview").innerHTML = "";
+  } finally { btn.disabled = false; btn.textContent = "Look up"; }
 });
 $("#saveProfile").onclick = () => api("/api/profile/save", { name: $("#saveName").value.trim() });
 $("#completedForm").addEventListener("submit", async e => {
