@@ -18,12 +18,12 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Looks up a section in any Banner term (including past "View Only" terms)
- * by CRN, so a completed course can be added to a profile with its real
- * subject, number, credits and attribute codes.
+ * Finds sections in any Banner term (including past "View Only" terms) by
+ * course code or title, so a completed course can be added to a profile with
+ * its real subject, number, credits and attribute codes.
  *
- * Banner's searchResults ignores CRN filters, so the whole term is paged in
- * (500 rows per request, about 4 requests per term) and cached by CRN.
+ * The whole term is paged in once (500 rows per request, about 4 requests per
+ * term) and cached, so later searches in that term are instant.
  */
 final class BannerLookup {
   private static final String BASE = "https://banner.oci.yu.edu/StudentRegistrationSsb/ssb";
@@ -56,11 +56,31 @@ final class BannerLookup {
     return terms;
   }
 
-  /** Returns the section with this CRN in the term, or null if there is none. */
-  static Map<String, Object> find(String term, String crn) throws IOException, InterruptedException {
-    if (!term.matches("\\d{6}")) throw new IllegalArgumentException("Term must be a 6-digit Banner code.");
-    if (!crn.matches("\\d{5}")) throw new IllegalArgumentException("CRN must be 5 digits.");
-    return loadTerm(term).get(crn);
+  /**
+   * Finds sections in a term matching what the student typed: a course code
+   * ("COM2545", "COM 2545", or a prefix like "COM25"), or words from the title
+   * ("operating systems"). Results are sorted by code then section.
+   */
+  static List<Map<String, Object>> search(String term, String query, int limit)
+      throws IOException, InterruptedException {
+    if (!term.matches("\\d{6}")) throw new IllegalArgumentException("Pick a term first.");
+    String q = query.trim().toUpperCase();
+    if (q.length() < 2) throw new IllegalArgumentException("Type a course code or part of the title.");
+    String code = q.replaceAll("\\s+", "");
+    String[] words = q.split("\\s+");
+    List<Map<String, Object>> matches = new ArrayList<>();
+    for (Map<String, Object> section : loadTerm(term).values()) {
+      String sectionCode = (String) section.get("code");
+      String title = ((String) section.get("title")).toUpperCase();
+      boolean codeMatch = sectionCode.startsWith(code);
+      boolean titleMatch = java.util.Arrays.stream(words).allMatch(title::contains);
+      if (codeMatch || titleMatch) matches.add(section);
+    }
+    // Undergraduate courses (numbers below 5000) first, since that's what profiles track.
+    matches.sort(java.util.Comparator.comparing((Map<String, Object> m) -> isGraduate((String) m.get("code")))
+        .thenComparing(m -> (String) m.get("code"))
+        .thenComparing(m -> (String) m.get("section")));
+    return matches.size() > limit ? matches.subList(0, limit) : matches;
   }
 
   private static synchronized Map<String, Map<String, Object>> loadTerm(String term)
@@ -88,6 +108,11 @@ final class BannerLookup {
     }
     sectionsByTerm.put(term, byCrn);
     return byCrn;
+  }
+
+  private static boolean isGraduate(String code) {
+    String digits = code.replaceAll("\\D", "");
+    return digits.length() >= 4 && Integer.parseInt(digits.substring(0, 1)) >= 5;
   }
 
   private static Map<String, Object> toSection(String term, Map<?, ?> row) {

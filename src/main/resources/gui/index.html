@@ -238,20 +238,16 @@ dd { margin: 0; }
         <label class="check"><input type="checkbox" id="israelCheck"> Israel credits</label>
         <select id="israelAmount" hidden><option value="16">One semester (16 cr)</option><option value="32">Full year (32 cr)</option></select>
       </div>
-      <h3>Add by CRN <span class="muted" style="font-weight:400">(looked up in YU's registration system)</span></h3>
-      <form id="lookupForm" class="grid-form" style="margin-bottom:8px">
-        <label>Term <select id="lookupTerm"><option value="">Open this tab to load terms</option></select></label>
-        <label>CRN <input id="lookupCrn" inputmode="numeric" pattern="\d{5}" placeholder="90552" required></label>
-        <div class="row"><button class="btn primary" id="lookupBtn" type="submit">Look up</button></div>
-      </form>
-      <div id="lookupPreview" style="margin-bottom:14px"></div>
-      <h3>Add manually <span class="muted" style="font-weight:400">(transfer/AP credit, or anything without a CRN)</span></h3>
-      <form id="completedForm" class="grid-form" style="margin-bottom:12px">
-        <label>Course code <input name="code" placeholder="COM2545" required></label>
+      <h3>Add a completed course</h3>
+      <p class="muted" style="margin:0 0 8px">Pick the semester you took it and type the course code or title; we'll find it in that semester's catalog and fill in the credits and attributes. Choose "Not taken at YU" for transfer/AP credit.</p>
+      <form id="completedForm" class="grid-form" style="margin-bottom:8px">
+        <label>Semester <select name="term" id="lookupTerm"><option value="">Not taken at YU</option></select></label>
+        <label>Course code or title <input name="code" placeholder="COM2545 or operating systems" required></label>
         <label>Credits <input name="credits" type="number" step="0.5" min="0" placeholder="auto"></label>
-        <label>Attributes <input name="attributes" placeholder="HONR, EXQM"></label>
-        <div class="row"><button class="btn primary" type="submit">Add completed</button></div>
+        <label>Attributes <input name="attributes" placeholder="auto, or HONR, EXQM"></label>
+        <div class="row"><button class="btn primary" type="submit" id="completedBtn">Find in catalog</button></div>
       </form>
+      <div id="lookupResults" style="margin-bottom:14px"></div>
       <div id="completedTable"></div>
     </div>
   </section>
@@ -634,47 +630,70 @@ $("#israelCheck").addEventListener("change", e => {
 });
 $("#israelAmount").addEventListener("change", e => api("/api/israel", { credits: e.target.value }));
 
-// ---------- add completed course by term + CRN (looked up in Banner)
-let termsLoaded = false, lookedUp = null;
+// ---------- add a completed course: find it in the chosen semester's catalog
+let termsLoaded = false, foundSections = [];
 async function loadTerms() {
   if (termsLoaded) return;
   termsLoaded = true;
-  $("#lookupTerm").innerHTML = "<option>Loading terms…</option>";
+  const sel = $("#lookupTerm"), keep = sel.value;
   try {
     const data = await api("/api/terms", {}, "GET");
-    $("#lookupTerm").innerHTML = data.terms.map(t => `<option value="${esc(t.code)}">${esc(t.description)}</option>`).join("");
-  } catch (e) { termsLoaded = false; $("#lookupTerm").innerHTML = "<option value=''>Could not load terms</option>"; }
+    sel.innerHTML = data.terms.map(t => `<option value="${esc(t.code)}">${esc(t.description)}</option>`).join("")
+      + '<option value="">Not taken at YU (transfer/AP)</option>';
+    if (keep) sel.value = keep;
+  } catch (e) { termsLoaded = false; }
+  syncCompletedButton();
 }
 document.querySelector('#tabs button[data-tab="profile"]').addEventListener("click", loadTerms);
-$("#lookupForm").addEventListener("submit", async e => {
-  e.preventDefault();
-  const term = $("#lookupTerm").value, crn = $("#lookupCrn").value.trim();
-  if (!term) return toast("Pick a term first.", false);
-  const btn = $("#lookupBtn"); btn.disabled = true; btn.textContent = "Looking up…";
-  $("#lookupPreview").innerHTML = '<span class="muted">Downloading that term from Banner (first lookup in a term takes a few seconds)…</span>';
-  try {
-    const { section: c } = await api("/api/lookup", { term, crn }, "GET");
-    lookedUp = c;
-    const already = state.user.completed.some(x => x.code === c.code);
-    $("#lookupPreview").innerHTML = `<div class="panel" style="margin:0;padding:12px">
-      <div class="plan-head"><div><b>${esc(c.code)}</b> — ${esc(c.title)} <span class="muted">(${c.credits ?? "?"} cr)</span></div>
-        <button class="btn primary small" id="lookupAdd" type="button">Add to completed</button></div>
-      <div class="muted">${esc(c.termDescription)} · CRN ${esc(c.crn)} · §${esc(c.section)} · ${esc(c.campus)} · ${esc(c.instructor)}</div>
-      <div style="margin-top:6px">${c.attributes.length ? c.attributes.map((a, i) => `<span class="pill" title="${esc(c.attributeDescriptions[i])}">${esc(a)}</span>`).join("") : '<span class="muted">No attributes</span>'}</div>
-      ${already ? `<div class="pill warn" style="margin-top:6px">${esc(c.code)} is already in your completed courses</div>` : ""}</div>`;
-    $("#lookupAdd").onclick = async () => {
-      await api("/api/completed/add", { code: lookedUp.code, credits: lookedUp.credits ?? "", department: lookedUp.department, attributes: lookedUp.attributes.join(",") });
-      $("#lookupPreview").innerHTML = ""; $("#lookupCrn").value = ""; $("#lookupCrn").focus();
-    };
-  } catch (err) {
-    $("#lookupPreview").innerHTML = "";
-  } finally { btn.disabled = false; btn.textContent = "Look up"; }
-});
-$("#saveProfile").onclick = () => api("/api/profile/save", { name: $("#saveName").value.trim() });
+function syncCompletedButton() {
+  $("#completedBtn").textContent = $("#lookupTerm").value ? "Find in catalog" : "Add";
+}
+$("#lookupTerm").addEventListener("change", () => { syncCompletedButton(); $("#lookupResults").innerHTML = ""; });
+
+async function addCompleted(params) {
+  await api("/api/completed/add", params);
+  $("#completedForm").reset(); $("#lookupResults").innerHTML = ""; syncCompletedButton();
+  $("#completedForm").code.focus();
+}
+
 $("#completedForm").addEventListener("submit", async e => {
-  e.preventDefault(); const f = e.target;
-  await api("/api/completed/add", { code: f.code.value, credits: f.credits.value, attributes: f.attributes.value });
-  f.reset();
+  e.preventDefault();
+  const f = e.target, term = f.term.value, q = f.code.value.trim();
+  if (!term) return addCompleted({ code: q, credits: f.credits.value, attributes: f.attributes.value });
+  const btn = $("#completedBtn"); btn.disabled = true; btn.textContent = "Searching…";
+  $("#lookupResults").innerHTML = '<span class="muted">Searching that semester (the first search in a semester downloads its catalog, about 10 seconds)…</span>';
+  try {
+    const data = await api("/api/lookup", { term, q }, "GET");
+    // Sections of one course usually share credits/attributes; group them so the choice is short.
+    const groups = new Map();
+    for (const s of data.sections) {
+      const key = [s.code, s.title, s.credits, s.attributes.join(",")].join("|");
+      if (!groups.has(key)) groups.set(key, { ...s, sections: [] });
+      groups.get(key).sections.push(s);
+    }
+    foundSections = [...groups.values()];
+    const typed = f.credits.value || f.attributes.value;
+    $("#lookupResults").innerHTML = !foundSections.length
+      ? `<div class="pill warn" style="display:block;padding:8px 10px">Nothing matching "${esc(q)}" in that semester.
+           <a class="link" id="addAnyway">Add ${esc(q.toUpperCase().replace(/\s+/g, ""))} with what I typed</a></div>`
+      : `<table><thead><tr><th>Course</th><th>Cr</th><th>Attributes</th><th>Sections</th><th></th></tr></thead><tbody>${foundSections.map((g, i) => `
+          <tr><td><b>${esc(g.code)}</b> ${esc(g.title)}</td><td>${g.credits ?? "?"}</td>
+          <td>${g.attributes.map((a, j) => `<span class="pill" title="${esc(g.attributeDescriptions[j])}">${esc(a)}</span>`).join("") || '<span class="muted">none</span>'}</td>
+          <td class="muted">${g.sections.map(s => `§${esc(s.section)} ${esc(s.instructor)}`).join("<br>")}</td>
+          <td><button class="btn primary small" type="button" data-use-found="${i}">Add</button></td></tr>`).join("")}</tbody></table>
+          ${typed ? '<div class="muted" style="margin-top:6px">Credits/attributes you typed override the catalog values.</div>' : ""}`;
+    const anyway = $("#addAnyway");
+    if (anyway) anyway.onclick = () => addCompleted({ code: q, credits: f.credits.value, attributes: f.attributes.value });
+  } catch (err) {
+    $("#lookupResults").innerHTML = "";
+  } finally { btn.disabled = false; syncCompletedButton(); }
+});
+$("#lookupResults").addEventListener("click", e => {
+  const b = e.target.closest("[data-use-found]"); if (!b) return;
+  const g = foundSections[+b.dataset.useFound], f = $("#completedForm");
+  addCompleted({ code: g.code, department: g.department,
+    credits: f.credits.value || (g.credits ?? ""),
+    attributes: f.attributes.value || g.attributes.join(",") });
 });
 let programTimer;
 $("#programQuery").addEventListener("input", e => {

@@ -852,16 +852,15 @@ public final class WebApp {
   }
 
   private static Object bannerLookup(Map<String, String> p) {
-    Map<String, Object> section;
+    List<Map<String, Object>> sections;
     try {
-      section = BannerLookup.find(param(p, "term"), param(p, "crn"));
+      sections = BannerLookup.search(param(p, "term"), param(p, "q"), 60);
     } catch (IllegalArgumentException e) {
       throw new ApiError(e.getMessage());
     } catch (IOException | InterruptedException | RuntimeException e) {
       throw new ApiError("Could not reach YU's registration system: " + e.getMessage());
     }
-    if (section == null) throw new ApiError("No section with CRN " + param(p, "crn") + " in that term.");
-    return Map.of("section", section);
+    return Map.of("sections", sections);
   }
 
   private static Object withMessage(String message) {
